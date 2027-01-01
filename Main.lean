@@ -311,7 +311,7 @@ def sha256FileHex (path : System.FilePath) : IO String := do
   let out ← IO.Process.output { cmd := "sha256sum", args := #[path.toString] }
   if out.exitCode != 0 then
     throw <| .userError s!"sha256sum failed for {path}: {out.stderr}"
-  let hex := (out.stdout.trim).split (fun c => c == ' ').head?.getD ""
+  let hex := ((out.stdout.trim).splitOn " ").head?.getD ""
   return hex
 
 /-- Load a precomputed export, verifying its pinned SHA-256 before use.

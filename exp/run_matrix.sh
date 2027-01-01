@@ -83,7 +83,7 @@ done
 # Semantic substitution with CORRECT recomputed hash (proves identity/axiom/kernel rejection beyond hash gate):
 rm -rf "$WORK/feed-badsubst-semantic"; mkdir -p "$WORK/feed-badsubst-semantic"; cp "$WORK/exp-simple_match/challenge.ndjson" "$WORK/feed-badsubst-semantic/"; cp "$WORK/exp-simple_mismatch/solution.ndjson" "$WORK/feed-badsubst-semantic/solution.ndjson"
 ( cd "$WORK/feed-badsubst-semantic" && printf 'name = "feedtest"\nversion = "0.1.0"\n\n[[lean_lib]]\nname = "Solution"\n\n[[lean_lib]]\nname = "Challenge"\n' > lakefile.toml && cp "$EXP_ROOT/lean-toolchain" . && touch Challenge.lean Solution.lean )
-feed_config "$EXP_ROOT/tests/projects/simple_match/config.json" "challenge.ndjson" "solution.ndjson" "$WORK/feed-badsubst-semantic/feed-config.json"
+feed_config "$EXP_ROOT/tests/projects/simple_match/config.json" "$WORK/feed-badsubst-semantic/challenge.ndjson" "$WORK/feed-badsubst-semantic/solution.ndjson" "$WORK/feed-badsubst-semantic/feed-config.json"
 run_case "feed-badsubst-semantic" "$WORK/feed-badsubst-semantic" "$WORK/feed-badsubst-semantic/feed-config.json" 1 1
 # incorrect hash: valid files, wrong pin
 python3 - "$WORK/feed-simple_match/feed-config.json" "$WORK/feed-badhash-config.json" << 'PY'

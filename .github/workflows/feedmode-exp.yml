@@ -36,8 +36,14 @@ jobs:
           mkdir -p "$HOME/.local/bin"
           cp "$EXP_ROOT/.lake/build/bin/comparator" "$HOME/.local/bin/comparator" || true
           LE=$(find "$EXP_ROOT/.lake/packages/lean4export/.lake/build/bin" -name lean4export -type f 2>/dev/null | head -1); echo "lean4export=$LE" | tee -a "$RESULTS/pins.txt"; cp "$LE" "$HOME/.local/bin/lean4export"; chmod +x "$HOME/.local/bin/"*
-          # landrun: stock comparator needs it only for external kernels (disabled here); provide stub-free real one if present in env, else comparator builtin path suffices for these tests
-          which landrun || echo "landrun not on PATH (external kernels disabled in test configs)" | tee -a "$RESULTS/pins.txt"
+          # landrun (pinned 573aa723) — stock safeLakeBuild/safeExport sandbox through it
+          git clone https://github.com/Zouuup/landrun "$RUNNER_TEMP/landrun-src" && git -C "$RUNNER_TEMP/landrun-src" checkout 573aa723afb16bb1da2dbe24fc00df46cd0ad13b 2>&1 | tee -a "$RESULTS/pins.txt"
+          git -C "$RUNNER_TEMP/landrun-src" rev-parse HEAD | tee -a "$RESULTS/pins.txt"
+          curl -sL "https://go.dev/dl/go1.26.0.linux-amd64.tar.gz" -o "$RUNNER_TEMP/go.tgz"
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/go.tgz"
+          export PATH="$RUNNER_TEMP/go/bin:$PATH"; go version | tee -a "$RESULTS/pins.txt"
+          (cd "$RUNNER_TEMP/landrun-src" && CGO_ENABLED=0 go build -trimpath -o "$HOME/.local/bin/landrun" ./cmd/landrun) 2>&1 | tee -a "$RESULTS/pins.txt"
+          chmod +x "$HOME/.local/bin/landrun"; landrun --help >/dev/null 2>&1 && echo "landrun OK" | tee -a "$RESULTS/pins.txt" || echo "LANDRUN HELP FAIL" | tee -a "$RESULTS/pins.txt"
       - name: Run bounded matrix
         run: bash "$EXP_ROOT/exp/run_matrix.sh" 2>&1 | tee "$RESULTS/matrix-console.log"
       - name: Upload complete evidence (always)

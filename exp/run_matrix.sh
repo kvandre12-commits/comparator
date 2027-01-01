@@ -52,7 +52,7 @@ for P in simple_match simple_mismatch simple_axiom_issue; do
   rm -rf "$WORK/feed-$P"; mkdir -p "$WORK/feed-$P"; cp "$WORK/exp-$P/challenge.ndjson" "$WORK/exp-$P/solution.ndjson" "$WORK/feed-$P/"
   ( cd "$WORK/feed-$P" && printf 'name = "feedtest"\nversion = "0.1.0"\n\n[[lean_lib]]\nname = "Solution"\n\n[[lean_lib]]\nname = "Challenge"\n' > lakefile.toml && cp "$EXP_ROOT/lean-toolchain" . && mkdir -p Challenge Solution && touch Challenge.lean Solution.lean )
   # feed config must reference the copies in feed dir
-  feed_config "$EXP_ROOT/tests/projects/$P/config.json" "challenge.ndjson" "solution.ndjson" "$WORK/feed-$P/feed-config.json"
+  feed_config "$EXP_ROOT/tests/projects/$P/config.json" "$WORK/feed-$P/challenge.ndjson" "$WORK/feed-$P/solution.ndjson" "$WORK/feed-$P/feed-config.json"
   run_case "feed-$P" "$WORK/feed-$P" "$WORK/feed-$P/feed-config.json" "$(python3 -c "import json;print(json.load(open('$EXP_ROOT/tests/projects/$P/test.json'))['exit_code'])")" 1
 done
 echo "=== corrupt/substituted/hash/missing (solution=simple_match exports) ==="
@@ -91,13 +91,15 @@ import json,sys,pathlib
 c=json.loads(pathlib.Path(sys.argv[1]).read_text()); c['solution_export_sha256']='0'*64
 pathlib.Path(sys.argv[2]).write_text(json.dumps(c,indent=2))
 PY
-run_case "feed-badhash" "$WORK/feed-simple_match" "$WORK/feed-badhash-config.json" 1 1
+cp "$WORK/feed-badhash-config.json" "$WORK/feed-simple_match/feed-badhash-config.json"
+run_case "feed-badhash" "$WORK/feed-simple_match" "$WORK/feed-simple_match/feed-badhash-config.json" 1 1
 # missing export: valid config pointing at absent file
 python3 - "$WORK/feed-simple_match/feed-config.json" "$WORK/feed-missing-config.json" << 'PY'
 import json,sys,pathlib
 c=json.loads(pathlib.Path(sys.argv[1]).read_text()); c['solution_export_file']='does-not-exist.ndjson'
 pathlib.Path(sys.argv[2]).write_text(json.dumps(c,indent=2))
 PY
-run_case "feed-missing" "$WORK/feed-simple_match" "$WORK/feed-missing-config.json" 1 1
+cp "$WORK/feed-missing-config.json" "$WORK/feed-simple_match/feed-missing-config.json"
+run_case "feed-missing" "$WORK/feed-simple_match" "$WORK/feed-simple_match/feed-missing-config.json" 1 1
 echo DONE | tee -a "$RESULTS/summary.txt"
 cat "$RESULTS/summary.txt"

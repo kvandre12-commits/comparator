@@ -1,0 +1,49 @@
+name: Feed-mode experiment (bounded, isolated)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  feedmode:
+    name: Feed-mode matrix (30m bound)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXP_ROOT: ${{ github.workspace }}/src
+      WORK: ${{ github.workspace }}/work
+      RESULTS: ${{ github.workspace }}/results
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Install Lean toolchain (pinned v4.34.0)
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          echo "leanprover/lean4:v4.34.0" > "$EXP_ROOT/lean-toolchain"
+      - name: Pins receipt
+        run: |
+          mkdir -p "$RESULTS"
+          { echo "comparator_head=$(git -C $EXP_ROOT rev-parse HEAD)"; echo "comparator_branch=$(git -C $EXP_ROOT branch --show-current)";
+            lean --version || ~/.elan/bin/lean --version; lake --version || ~/.elan/bin/lake --version;
+            grep -n 'lean4export' -A6 "$EXP_ROOT/lake-manifest.json" | head -12; cat "$EXP_ROOT/lean-toolchain"; } | tee "$RESULTS/pins.txt"
+      - name: Build comparator + lean4export toolchain
+        run: |
+          cd "$EXP_ROOT" && ~/.elan/bin/lake build 2>&1 | tee "$RESULTS/build-comparator.log"
+          test -x "$EXP_ROOT/.lake/build/bin/comparator"
+          test -x "$EXP_ROOT/.lake/packages/lean4export/.lake/build/bin/lean4export" || find "$EXP_ROOT/.lake" -name lean4export -type f | head -3
+          mkdir -p "$HOME/.local/bin"
+          cp "$EXP_ROOT/.lake/build/bin/comparator" "$HOME/.local/bin/comparator" || true
+          LE=$(find "$EXP_ROOT/.lake/packages/lean4export/.lake/build/bin" -name lean4export -type f 2>/dev/null | head -1); echo "lean4export=$LE" | tee -a "$RESULTS/pins.txt"; cp "$LE" "$HOME/.local/bin/lean4export"; chmod +x "$HOME/.local/bin/"*
+          # landrun: stock comparator needs it only for external kernels (disabled here); provide stub-free real one if present in env, else comparator builtin path suffices for these tests
+          which landrun || echo "landrun not on PATH (external kernels disabled in test configs)" | tee -a "$RESULTS/pins.txt"
+      - name: Run bounded matrix
+        run: bash "$EXP_ROOT/exp/run_matrix.sh" 2>&1 | tee "$RESULTS/matrix-console.log"
+      - name: Upload complete evidence (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: feedmode-evidence
+          path: ${{ github.workspace }}/results
+          retention-days: 30

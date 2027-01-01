@@ -21,6 +21,10 @@ structure Context where
   whichLandrun : String
   whichLean4Export : String
   externalKernels : (Std.TreeMap String (Array String))
+  challengeExportFile : Option System.FilePath := none
+  solutionExportFile : Option System.FilePath := none
+  challengeExportSha256 : Option String := none
+  solutionExportSha256 : Option String := none
 
 abbrev M := ReaderT Context IO
 
@@ -301,17 +305,47 @@ def verifyMatch (challengeExport : String) (solutionExport : String) :
   if let some error := result then
     throw <| IO.userError error
 
+/-- SHA-256 hex digest via the system `sha256sum` tool (present on Linux CI).
+    Returns the lowercase hex digest of the file contents. -/
+def sha256FileHex (path : System.FilePath) : IO String := do
+  let out ← IO.Process.outputMk { cmd := "sha256sum", args := #[path.toString] }
+  if out.exitCode != 0 then
+    throw IO.userError s!"sha256sum failed for {path}: {out.stderr}"
+  let hex := (out.stdout.trim).split (fun c => c == ' ').head?.getD ""
+  return hex
+
+/-- Load a precomputed export, verifying its pinned SHA-256 before use.
+    Missing file or hash mismatch is a hard rejection (never falls back to export). -/
+def loadExportFile (path : System.FilePath) (expectedSha : Option String) (label : String) : M String := do
+  if !(← System.FilePath.pathExists path) then
+    throw IO.userError s!"FEED-MODE REJECT ({label}): export file not found: {path}"
+  match expectedSha with
+  | none =>
+    throw IO.userError s!"FEED-MODE REJECT ({label}): sha256 pin required for fed export {path}"
+  | some expected =>
+    let actual ← sha256FileHex path
+    if actual != expected then
+      throw IO.userError s!"FEED-MODE REJECT ({label}): sha256 mismatch for {path}: expected {expected}, got {actual}"
+    IO.println s!"FEED-MODE OK ({label}): sha256 verified {path} ({actual})"
+    IO.FS.readFile path
+
 def compareIt : M Unit := do
   let exportTargets := (← builtinTargets) ++ (← getTheoremNames) ++ (← getLegalAxioms)
     ++ (← primitiveTargets) ++ (← getDefinitionNames)
 
   let challengeModule ← getChallengeModule
-  safeLakeBuild challengeModule
-  let challengeExport ← safeExport challengeModule exportTargets
+  let challengeExport ← match (← read).challengeExportFile with
+    | some path => loadExportFile path (← read).challengeExportSha256 "challenge"
+    | none =>
+      safeLakeBuild challengeModule
+      safeExport challengeModule exportTargets
 
   let solutionModule ← getSolutionModule
-  safeLakeBuild solutionModule
-  let solutionExport ← safeExport solutionModule exportTargets
+  let solutionExport ← match (← read).solutionExportFile with
+    | some path => loadExportFile path (← read).solutionExportSha256 "solution"
+    | none =>
+      safeLakeBuild solutionModule
+      safeExport solutionModule exportTargets
 
   verifyMatch challengeExport solutionExport
 
@@ -325,6 +359,10 @@ structure Config where
   permitted_axioms : Array String
   enable_nanoda? : Option Bool
   external_kernels? : Option (Std.TreeMap String (Array String))
+  challenge_export_file? : Option String := none
+  solution_export_file? : Option String := none
+  challenge_export_sha256? : Option String := none
+  solution_export_sha256? : Option String := none
   deriving Lean.FromJson, Lean.ToJson, Repr
 
 def M.run (x : M α) (cfg : Config) : IO α := do
@@ -361,7 +399,11 @@ def M.run (x : M α) (cfg : Config) : IO α := do
     gitLocation := gitLocation,
     whichLean4Export := whichLean4Export,
     whichLandrun := whichLandrun,
-    externalKernels := externalKernels
+    externalKernels := externalKernels,
+    challengeExportFile := cfg.challenge_export_file?.map System.FilePath.mk,
+    solutionExportFile := cfg.solution_export_file?.map System.FilePath.mk,
+    challengeExportSha256 := cfg.challenge_export_sha256?,
+    solutionExportSha256 := cfg.solution_export_sha256?
   }
 
 end Comparator

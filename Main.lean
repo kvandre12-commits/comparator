@@ -310,7 +310,7 @@ def verifyMatch (challengeExport : String) (solutionExport : String) :
 def sha256FileHex (path : System.FilePath) : IO String := do
   let out ← IO.Process.outputMk { cmd := "sha256sum", args := #[path.toString] }
   if out.exitCode != 0 then
-    throw IO.userError s!"sha256sum failed for {path}: {out.stderr}"
+    throw .userError s!"sha256sum failed for {path}: {out.stderr}"
   let hex := (out.stdout.trim).split (fun c => c == ' ').head?.getD ""
   return hex
 
@@ -318,14 +318,14 @@ def sha256FileHex (path : System.FilePath) : IO String := do
     Missing file or hash mismatch is a hard rejection (never falls back to export). -/
 def loadExportFile (path : System.FilePath) (expectedSha : Option String) (label : String) : M String := do
   if !(← System.FilePath.pathExists path) then
-    throw IO.userError s!"FEED-MODE REJECT ({label}): export file not found: {path}"
+    throw .userError s!"FEED-MODE REJECT ({label}): export file not found: {path}"
   match expectedSha with
   | none =>
-    throw IO.userError s!"FEED-MODE REJECT ({label}): sha256 pin required for fed export {path}"
+    throw .userError s!"FEED-MODE REJECT ({label}): sha256 pin required for fed export {path}"
   | some expected =>
     let actual ← sha256FileHex path
     if actual != expected then
-      throw IO.userError s!"FEED-MODE REJECT ({label}): sha256 mismatch for {path}: expected {expected}, got {actual}"
+      throw .userError s!"FEED-MODE REJECT ({label}): sha256 mismatch for {path}: expected {expected}, got {actual}"
     IO.println s!"FEED-MODE OK ({label}): sha256 verified {path} ({actual})"
     IO.FS.readFile path
 
